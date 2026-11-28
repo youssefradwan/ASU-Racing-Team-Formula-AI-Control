@@ -73,7 +73,7 @@ ErrorInfo Cost::getErrorInfo(const mpc_controller::ArcSpline &track, const mpc_c
     return {error, d_error};
 }
 
-CostMatrix Cost::getContouringCost(const mpc_controller::ArcSpline &track, const mpc_controller::state &x, int k) const
+CostMatrix Cost::getContouringCost(const mpc_controller::ArcSpline &track, const mpc_controller::state &x, int k, double v_ref_k) const
 {
     static const StateInputIndexes si_index;
     const int horizon = params_.horizon;
@@ -119,10 +119,12 @@ CostMatrix Cost::getContouringCost(const mpc_controller::ArcSpline &track, const
     q_contouring_cost = 2.0 * q_c * c0 * d_contouring_error.transpose()
                       + 2.0 * q_l * l0 * d_lag_error.transpose();
 
-    // ── Progress maximisation ─────────────────────────────────────────────
-    // Pure linear incentive: the car goes as fast as the constraints allow.
-    // No Q term — the constraints (speed/track limits) are the ceiling.
-    q_contouring_cost(si_index.vs) = -params_.q_vs;
+    // ── Velocity tracking (curvature + hairpin braking envelope) ──────────
+    // Tracks v_ref_k quadratically so the car pushes hard on straights and
+    // brakes aggressively BEFORE hairpins and sharp turns.
+    const double v_target = (v_ref_k >= 0.0) ? v_ref_k : params_.ref_velocity;
+    Q_contouring_cost(si_index.vs, si_index.vs) += 2.0 * params_.q_vs;
+    q_contouring_cost(si_index.vs)              += -2.0 * params_.q_vs * v_target;
 
     // solver interface expects 0.5 x^T Q x + q^T x
     return {Q_contouring_cost, R_MPC::Zero(), S_MPC::Zero(), q_contouring_cost, r_MPC::Zero(), Z_MPC::Zero(), z_MPC::Zero()};
@@ -193,10 +195,10 @@ CostMatrix Cost::getSoftConstraintCost() const
     return {Q_MPC::Zero(), R_MPC::Zero(), S_MPC::Zero(), q_MPC::Zero(), r_MPC::Zero(), Z_cost, z_cost};
 }
 
-CostMatrix Cost::getCost(const mpc_controller::ArcSpline &track, const mpc_controller::state &x, int k) const
+CostMatrix Cost::getCost(const mpc_controller::ArcSpline &track, const mpc_controller::state &x, int k, double v_ref_k) const
 {
     // State struct passed directly — preserves the s field for track projection
-    const CostMatrix contouring_cost   = getContouringCost(track, x, k);
+    const CostMatrix contouring_cost   = getContouringCost(track, x, k, v_ref_k);
     const CostMatrix heading_cost      = getHeadingCost(track, x, k);
     const CostMatrix input_cost        = getInputCost();
     const CostMatrix soft_con_cost     = getSoftConstraintCost();

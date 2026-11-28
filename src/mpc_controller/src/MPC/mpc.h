@@ -102,6 +102,14 @@ private:
     TrackConstraints             track_constraints_;
     ArcSpline                    track_;
 
+    // ── QP Normalization scale vectors (physical = T * normalized) ─────────
+    Eigen::Matrix<double, NX, 1> tx_;
+    Eigen::Matrix<double, NX, 1> tx_inv_;
+    Eigen::Matrix<double, NU, 1> tu_;
+    Eigen::Matrix<double, NU, 1> tu_inv_;
+    void initNormalization();
+    double computeSafeSpeedAt(double s) const;
+
     // ── Solution storage ───────────────────────────────────────────────────
     bool                             valid_initial_guess_;
     std::array<mpcc::Stage, N+1>     stages_;

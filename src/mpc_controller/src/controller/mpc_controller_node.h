@@ -1,6 +1,7 @@
 #pragma once
 
 #include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <ackermann_msgs/msg/ackermann_drive_stamped.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <nav_msgs/msg/path.hpp>
@@ -41,6 +42,7 @@ private:
     nav_msgs::msg::Path reference_path_;
     bool has_reference_path_;
     bool track_set_;
+    bool autonomous_mode_;
 
     // ── Control parameters ─────────────────────────────────────────────
     double control_dt_;
@@ -65,6 +67,7 @@ private:
     // ── ROS 2 subscribers ──────────────────────────────────────────────
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr      odom_sub_;
     rclcpp::Subscription<nav_msgs::msg::Path>::SharedPtr          reference_path_sub_;
+    rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr          autonomous_mode_sub_;
 
     // ── Timer ──────────────────────────────────────────────────────────
     rclcpp::TimerBase::SharedPtr control_timer_;

@@ -34,7 +34,7 @@ struct ErrorInfo{
 
 class Cost {
 public:
-    CostMatrix getCost(const mpc_controller::ArcSpline &track, const mpc_controller::state &x, int k) const;
+    CostMatrix getCost(const mpc_controller::ArcSpline &track, const mpc_controller::state &x, int k, double v_ref_k = -1.0) const;
 
     Cost(const Params &config);
 
@@ -42,7 +42,7 @@ private:
     TrackPoint getRefPoint(const mpc_controller::ArcSpline &track, const mpc_controller::state &x) const;
     ErrorInfo  getErrorInfo(const mpc_controller::ArcSpline &track,  const mpc_controller::state &x) const;
 
-    CostMatrix getContouringCost(const mpc_controller::ArcSpline &track, const mpc_controller::state &x, int k) const;
+    CostMatrix getContouringCost(const mpc_controller::ArcSpline &track, const mpc_controller::state &x, int k, double v_ref_k) const;
     CostMatrix getHeadingCost(const mpc_controller::ArcSpline &track, const mpc_controller::state &x, int k) const;
     CostMatrix getInputCost() const;
     CostMatrix getSoftConstraintCost() const;

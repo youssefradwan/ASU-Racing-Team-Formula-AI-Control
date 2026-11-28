@@ -9,6 +9,7 @@ endif()
 # Find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(ackermann_msgs REQUIRED)
@@ -157,6 +158,7 @@ target_link_libraries(mpc_controller_node
 
 ament_target_dependencies(mpc_controller_node
   rclcpp
+  ament_index_cpp
   std_msgs
   geometry_msgs
   ackermann_msgs
@@ -214,6 +216,7 @@ target_link_libraries(mpc_visualizer
 
 ament_target_dependencies(mpc_visualizer
   rclcpp
+  ament_index_cpp
   std_msgs
   geometry_msgs
   nav_msgs
@@ -256,10 +259,12 @@ install(DIRECTORY launch/
 install(DIRECTORY config/
   DESTINATION share/${PROJECT_NAME}/config
 )
-install(DIRECTORY src/Params/
+install(FILES
+  src/Params/bounds.json
+  src/Params/cost.json
+  src/Params/model.json
+  src/Params/normalization.json
   DESTINATION share/${PROJECT_NAME}/config
-  FILES_MATCHING PATTERN "*.json"
-  PATTERN "config.json" EXCLUDE
 )
 
 # Install track.csv data file

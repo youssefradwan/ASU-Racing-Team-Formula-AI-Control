@@ -7,11 +7,11 @@
   "theta_min": -1e20,
   "theta_max": 1e20,
   "v_min": 0.0,
-  "v_max": 2.0,
-  "delta_min": -0.618,
-  "delta_max": 0.618,
-  "a_min": -5.0,
-  "a_max": 5.0,
-  "delta_dot_min": -5.0,
-  "delta_dot_max": 5.0
+  "v_max": 18.0,
+  "delta_min": -0.5236,
+  "delta_max": 0.5236,
+  "a_min": -7.0,
+  "a_max": 8.0,
+  "delta_dot_min": -2.0,
+  "delta_dot_max": 2.0
 }

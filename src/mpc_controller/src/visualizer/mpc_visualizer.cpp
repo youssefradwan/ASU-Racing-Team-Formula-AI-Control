@@ -2,6 +2,7 @@
 using json = nlohmann::json;
 
 #include "mpc_visualizer.h"
+#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <cmath>
 #include <fstream>
 #include <geometry_msgs/msg/transform_stamped.hpp>
@@ -27,7 +28,9 @@ MPCVisualizer::MPCVisualizer()
     : Node("mpc_visualizer")
 {
     /* ---------- parameters ---------- */
-    declare_parameter("nodes_path",   std::string("params/nodes.json"));
+    const std::string cfg_dir =
+        ament_index_cpp::get_package_share_directory("mpc_controller") + "/config/";
+    declare_parameter("nodes_path",   cfg_dir + "nodes.json");
     declare_parameter("car_length",   car_length_);
     declare_parameter("car_width",    car_width_);
     declare_parameter("wheelbase",    wheelbase_);
@@ -465,6 +468,7 @@ void MPCVisualizer::publishTrackConstraints()
     del.header.stamp    = stamp;
     del.action = visualization_msgs::msg::Marker::DELETEALL;
     del.ns     = "constraints";
+    del.id     = 0;
     ma.markers.push_back(del);
 
     for (size_t i = 0; i < predicted_path_->poses.size(); ++i) {
@@ -486,7 +490,7 @@ void MPCVisualizer::publishTrackConstraints()
         line.header.frame_id = "map";
         line.header.stamp    = stamp;
         line.ns   = "constraints";
-        line.id   = static_cast<int>(i);
+        line.id   = static_cast<int>(i) + 1;  // 0 is reserved for DELETEALL above
         line.type = visualization_msgs::msg::Marker::LINE_STRIP;
         line.action = visualization_msgs::msg::Marker::ADD;
         line.scale.x = 0.04;

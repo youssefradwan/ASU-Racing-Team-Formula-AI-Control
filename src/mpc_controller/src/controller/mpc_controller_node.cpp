@@ -4,6 +4,7 @@
 using json = nlohmann::json;
 
 #include "mpc_controller_node.h"
+#include <ament_index_cpp/get_package_share_directory.hpp>
 #include "tf2/LinearMath/Quaternion.h"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include <algorithm>
@@ -40,15 +41,18 @@ MPCControllerNode::MPCControllerNode()
       delta_dot_(0.0), a_(0.0),
       delta_ref_(0.0), v_ref_(0.0),
       has_reference_path_(false), track_set_(false),
+      autonomous_mode_(true),
       control_dt_(0.01), control_frequency_(100.0),
       max_steering_angle_(0.6109), max_velocity_(15.0)
 {
     // ─── ROS 2 PARAMETERS (file paths + CSV settings from launch file) ──────
-    declare_parameter("nodes_path",  std::string("params/nodes.json"));
-    declare_parameter("model_path",  std::string("params/model.json"));
-    declare_parameter("costs_path",  std::string("params/cost.json"));
-    declare_parameter("bounds_path", std::string("params/bounds.json"));
-    declare_parameter("norm_path",   std::string("params/normalization.json"));
+    const std::string cfg_dir =
+        ament_index_cpp::get_package_share_directory("mpc_controller") + "/config/";
+    declare_parameter("nodes_path",  cfg_dir + "nodes.json");
+    declare_parameter("model_path",  cfg_dir + "model.json");
+    declare_parameter("costs_path",  cfg_dir + "cost.json");
+    declare_parameter("bounds_path", cfg_dir + "bounds.json");
+    declare_parameter("norm_path",   cfg_dir + "normalization.json");
     declare_parameter("csv_enabled", true);
     declare_parameter("csv_lap_dir", std::string("/tmp/lap_tests"));
 
@@ -107,15 +111,29 @@ MPCControllerNode::MPCControllerNode()
         t_pred, rclcpp::QoS(10));
 
     // ─── SUBSCRIBERS ────────────────────────────────────────────────────
-    // Odometry from CarMaker
+    // Odometry (SensorDataQoS = Best Effort, compatible with both Best Effort
+    // publishers like ASURT CARLA bridge and Reliable publishers like CarMaker)
     odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
-        t_odom, rclcpp::QoS(10),
+        t_odom, rclcpp::SensorDataQoS(),
         std::bind(&MPCControllerNode::odomCallback, this, std::placeholders::_1));
 
-    // Track centerline arrives via reference_path topic
+    // Track centerline arrives via reference_path topic (Volatile QoS, compatible
+    // with both Volatile live planners like ASURT and Transient Local publishers)
     reference_path_sub_ = create_subscription<nav_msgs::msg::Path>(
         t_path, rclcpp::QoS(10),
         std::bind(&MPCControllerNode::pathCallback, this, std::placeholders::_1));
+
+    // ASURT bridge autonomous-mode flag (defaults true if not published)
+    autonomous_mode_sub_ = create_subscription<std_msgs::msg::Bool>(
+        "/sim/feedback/autonomous_mode", rclcpp::QoS(10),
+        [this](const std_msgs::msg::Bool::SharedPtr msg) {
+            if (!msg->data && autonomous_mode_) {
+                RCLCPP_INFO(get_logger(), "Autonomous mode disabled — holding commands");
+            } else if (msg->data && !autonomous_mode_) {
+                RCLCPP_INFO(get_logger(), "Autonomous mode enabled — resuming MPC");
+            }
+            autonomous_mode_ = msg->data;
+        });
 
     // ─── CONTROL TIMER ───────────────────────────────────────────────────
     using ns = std::chrono::nanoseconds;
@@ -152,7 +170,7 @@ void MPCControllerNode::odomCallback(const nav_msgs::msg::Odometry::SharedPtr ms
 // ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
 void MPCControllerNode::pathCallback(const nav_msgs::msg::Path::SharedPtr msg)
 {
-    if (msg->poses.empty()) return;
+    if (msg->poses.size() < 4) return;
     reference_path_     = *msg;
     has_reference_path_ = true;
     track_set_          = false;  // trigger spline re-fit
@@ -164,6 +182,13 @@ void MPCControllerNode::pathCallback(const nav_msgs::msg::Path::SharedPtr msg)
 // ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
 void MPCControllerNode::controlLoop()
 {
+    if (!autonomous_mode_) {
+        v_ref_      = std::max(v_meas_, 0.0);
+        delta_ref_  = 0.0;
+        delta_meas_ = 0.0;
+        return;
+    }
+
     if (!has_reference_path_) {
         static int warn_count = 0;
         if (warn_count++ % 100 == 0)
@@ -231,11 +256,16 @@ void MPCControllerNode::integrationLayer()
                             -max_steering_angle_, max_steering_angle_);
     
     // ─── VELOCITY INTEGRATION ───────────────────────────────────────────
-    // FIX: Integrate from previous reference rather than v_meas to prevent 
-    // windup/getting stuck on hills. If the car is stuck, v_meas is 0,
-    // so integrating from v_meas would trap v_ref at 0.25m/s forever.
-    v_ref_     = std::clamp(v_ref_     + a_          * control_dt_,
-                            0.0, max_velocity_);
+    // CARLA's Ackermann controller uses a proportional speed PID (kp=0.25), so
+    // commanding a tiny step below v_meas barely engages the brakes. Give a
+    // responsive braking lead when a_ < -0.5 so CARLA brakes hard before turns.
+    const double v_meas_pos = std::max(v_meas_, 0.0);
+    if (a_ < -0.5) {
+        v_ref_ = std::clamp(v_meas_pos + a_ * 0.45, 0.0, max_velocity_);
+    } else {
+        const double v_base = std::min(v_ref_, v_meas_pos + 1.5);
+        v_ref_ = std::clamp(v_base + a_ * control_dt_, 0.0, max_velocity_);
+    }
     
     // Feed commanded steering back as measured (no direct steering sensor)
     delta_meas_ = delta_ref_;
